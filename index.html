@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrameNotes - FPS sample notebook</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101722;color:#eaf1f8}*{box-sizing:border-box}body{margin:0}main{max-width:960px;margin:auto;padding:2rem 1rem}h1{margin:0;font-size:2rem}p{line-height:1.5;color:#b8c8d8}.card{background:#1a2635;border:1px solid #34465a;border-radius:12px;padding:1.2rem;margin:1rem 0}form{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:.8rem;align-items:end}label{display:block;font-weight:600}input{display:block;width:100%;margin-top:.4rem;padding:.7rem;border:1px solid #657a90;border-radius:6px;background:#101722;color:#fff;font:inherit}button{padding:.7rem 1rem;border:1px solid #6983a0;border-radius:6px;background:#243951;color:#fff;font:inherit;cursor:pointer}button:hover{background:#345575}button:focus-visible,input:focus-visible{outline:3px solid #83c9ff;outline-offset:2px}.primary{background:#167b83}.actions{display:flex;flex-wrap:wrap;gap:.6rem}.stats{display:flex;gap:1rem;flex-wrap:wrap}.stat{flex:1;min-width:140px;background:#101722;border-radius:8px;padding:.8rem}.stat strong{display:block;font-size:1.4rem}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.7rem;border-bottom:1px solid #34465a}small{color:#b8c8d8}#message{min-height:1.5em;color:#ffda94}@media(max-width:700px){form{grid-template-columns:1fr 1fr}form label:first-child{grid-column:1/-1}}
+</style></head><body><main>
+<h1>FrameNotes</h1><p>A notebook for manual FPS observations. Different scenes are not controlled benchmarks.</p>
+<section class="card"><h2>Add a sample</h2><form id="form">
+<label>Scene or settings<input id="scene" maxlength="120" required placeholder="e.g. highway, DLSS Ultra"></label>
+<label>Displayed FPS<input id="shown" type="number" min="1" max="1000" step="0.1" required></label>
+<label>Real FPS (optional)<input id="real" type="number" min="1" max="1000" step="0.1"></label>
+<button class="primary">Add sample</button></form><p id="message" role="status"></p><small>Samples stay in this browser on this device. Export a CSV for a backup.</small></section>
+<section class="card"><h2>Summary</h2><div class="stats"><div class="stat"><small>Samples</small><strong id="count">0</strong></div><div class="stat"><small>Displayed avg / min</small><strong id="shownStats">-</strong></div><div class="stat"><small>Real avg / min</small><strong id="realStats">-</strong></div></div></section>
+<section class="card"><h2>Samples</h2><div class="actions"><button id="export" type="button">Export CSV</button><button id="clear" type="button">Clear all</button></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Scene / settings</th><th>Displayed</th><th>Real</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty">No samples yet.</p></section>
+</main><script>
+const $ = id => document.getElementById(id), key = 'framenotes.samples.v1';
+let samples = [];
+try { const value = JSON.parse(localStorage.getItem(key) || '[]'); if (Array.isArray(value)) samples = value; } catch(e) { $('message').textContent = 'Could not read saved samples.'; }
+function save() { try { localStorage.setItem(key, JSON.stringify(samples)); $('message').textContent = ''; } catch(e) { $('message').textContent = 'Storage unavailable. Changes may be lost.'; } }
+function stats(a) { return a.length ? (a.reduce((x,y) => x+y,0)/a.length).toFixed(1) + ' / ' + Math.min(...a).toFixed(1) : '-'; }
+function render() {
+  $('count').textContent = samples.length; $('shownStats').textContent = stats(samples.map(s => s.shown)); $('realStats').textContent = stats(samples.filter(s => s.real !== null).map(s => s.real));
+  $('empty').hidden = samples.length > 0; $('rows').replaceChildren();
+  samples.forEach((s,i) => { const tr = document.createElement('tr'); [new Date(s.time).toLocaleString(),s.scene,s.shown,s.real === null ? '-' : s.real].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.append(td); }); const td = document.createElement('td'), b = document.createElement('button'); b.textContent = 'Delete'; b.setAttribute('aria-label','Delete sample for '+s.scene); b.onclick = () => { samples.splice(i,1); save(); render(); }; td.append(b); tr.append(td); $('rows').append(tr); });
+}
+$('form').onsubmit = e => { e.preventDefault(); const scene = $('scene').value.trim(), shown = Number($('shown').value), real = $('real').value === '' ? null : Number($('real').value); if (!scene || !Number.isFinite(shown) || shown < 1 || shown > 1000 || (real !== null && (!Number.isFinite(real) || real < 1 || real > 1000))) { $('message').textContent = 'Enter a scene and FPS values from 1 to 1000.'; return; } samples.push({time:new Date().toISOString(),scene,shown,real}); save(); render(); e.target.reset(); $('scene').focus(); };
+$('clear').onclick = () => { if (samples.length && confirm('Delete all saved samples?')) { samples = []; save(); render(); } };
+$('export').onclick = () => { const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"'; const rows = [['Time (ISO)','Scene / settings','Displayed FPS','Real FPS'], ...samples.map(s => [s.time, /^\s*[=+\-@]/.test(s.scene) ? "'" + s.scene : s.scene, s.shown, s.real])];
+const csv = rows.map(r => r.map(cell).join(',')).join('\r\n');
+const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+a.download = 'framenotes.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+render();
+</script></body></html>
